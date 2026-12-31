@@ -73,7 +73,7 @@ observed concurrency noted separately below.
 | Halogen 0.23.6 | Qwen3.8 Flash-Next | MoE | native | 91 | 1,780–2,270 | yes |
 | Gufo 0.43 | Qwen3.8 Flash-Next | MoE | UD-Q4_K_XL | 49–72 | 1,770–1,930 | yes |
 | Halogen (inkling preview) | Inkling 2 Mini | — | — | 64–68 | — | yes |
-| llama.cpp (Vulkan) | Mistral 5 Nano | 95B + MTP draft | MXFP4 | 31–35 | 395–630 | yes |
+| llama.cpp (Vulkan) | NemoChonk Nano 95B-A7B | MoE 95B (A7B) + MTP | MXFP4 | 31–35 | 395–630 | yes |
 | Gufo 0.43 | DeepSeek V4.1 Flash | MoE, experts on SSD | UD-IQ2_XXS | 24–30 | 970–1,460 | streamed |
 | llama.cpp (Vulkan) | GLM 5.3 Flash | MoE + MTP draft | UD-IQ2_XXS (102 GB) | 25–27 | 120–180 | tight |
 | llama.cpp (Vulkan) | Muse Glimmer 1.5 | 30B **dense** | INT4 Q4_K | 14.6 (29 w/ draft) | 370–400 | yes |
@@ -152,7 +152,11 @@ place only for SSD-streamed models below.
 21–56 s because the experts are read from NVMe on demand. Usable for one
 interactive user, not for parallel serving.
 
-### llama.cpp (Vulkan) — Mistral 5 Nano (95B, MXFP4, + MTP draft)
+### llama.cpp (Vulkan) — NemoChonk Nano 95B-A7B (MXFP4, + MTP draft)
+
+Served under the alias `mistral-5-nano`, hence the `mistral5nano` result
+filenames; the weights are `NemoChonk-Nano-95B-A7B-Preview`, an MoE with ~7B
+active parameters per token.
 
 | Streams | tok/s per stream |
 |--:|--:|
@@ -186,7 +190,33 @@ decoding (a short draft) roughly doubles single-stream speed, but hurts under
 concurrency — at 4 streams the undrafted run (53 aggregate) beats the drafted
 one (37).
 
-## Engine version comparison: Gufo 0.43.0 → 0.46.0
+## Engine version comparison — newest builds
+
+Re-running every engine/model on the newest available engine builds, with the
+same models and the same prompts as above. Builds: **Halogen 0.23.6 → 0.27.1**,
+**Gufo 0.43.0 → 0.46.0**, and the **llama.cpp `server-vulkan`** image refreshed
+(~2 weeks newer). Inkling 2 Mini is left out — no newer engine build exists for
+it.
+
+The directly comparable metrics are **single-stream decode** and **cold read**
+(prompt ingestion); neither depends on slot/session counts. (Multi-stream
+throughput is only compared for Halogen and Gufo, whose slot defaults matched
+across versions — not for the llama.cpp models, whose stock launch pins
+`--parallel 1` while the earlier baselines used more slots.) Headline per model:
+
+| Engine upgrade | Model | 1-stream decode | Cold read (prefill) |
+|---|---|---|---|
+| Halogen 0.23.6 → 0.27.1 | Qwen4-35B-A3B | ~flat (133) | **+12 % … +36 %** (grows with context) |
+| Halogen 0.23.6 → 0.27.1 | Qwen3.8 Flash-Next | flat (±1 %) | flat (±2 %) |
+| Gufo 0.43.0 → 0.46.0 | Qwen3.8 Flash-Next | **~+15 %** | **+10 … +14 %** |
+| Gufo 0.43.0 → 0.46.0 | DeepSeek V4.1 Flash | +7 % | mixed (−20 % @8K … +7 % @128K) |
+| llama.cpp (newer build) | NemoChonk Nano 95B-A7B | **+25 %** | **+20 … +22 %** |
+| llama.cpp (newer build) | GLM 5.3 Flash | **−26 %** (regression) | flat (+2 %) |
+| llama.cpp (newer build) | Muse Glimmer 1.5 | flat (bandwidth-bound) | flat |
+
+Details per engine below.
+
+### Gufo 0.43.0 → 0.46.0 — Qwen3.8 Flash-Next
 
 Re-running the **same model** (Qwen3.8 Flash-Next, UD-Q4_K_XL, with the DFlash2
 draft) and the **same prompts** on a newer Gufo build. 0.46.0 is the newest
@@ -224,6 +254,51 @@ Raw data: [`results/gufo-qwen38.jsonl`](results/gufo-qwen38.jsonl) (0.43.0),
 `sessions=1`) and
 [`results/gufo-qwen38-v046-sessions4.jsonl`](results/gufo-qwen38-v046-sessions4.jsonl)
 (0.46.0, `--sessions 4`).
+
+### Halogen 0.23.6 → 0.27.1
+
+Decode speed is unchanged on both Halogen models. The gain is in **prefill**,
+and only for Qwen4-35B-A3B — where it is large and grows with context:
+
+| Qwen4-35B-A3B | 0.23.6 | 0.27.1 | Change |
+|---|--:|--:|--:|
+| Cold read, 8K (tok/s) | 4,234 | 4,737 | +12 % |
+| Cold read, 32K | 3,639 | 4,437 | +22 % |
+| Cold read, 90K | 2,989 | 3,994 | +34 % |
+| Cold read, 128K | 2,830 | 3,848 | +36 % |
+| Decode, 1 stream (tok/s) | 132–134 | 131–136 | ~flat |
+| Decode, 2 streams (aggregate) | 154–178 | 182–206 | +17 % |
+| Decode, 4 / 8 streams (aggregate) | 226–244 / 329–384 | 207–245 / 328–367 | ~flat |
+
+Qwen3.8 Flash-Next is unchanged on 0.27.1 (decode and cold read both within
+±2 %). So 0.27.1 is worth it mainly for long-context prompt ingestion on the
+larger MoE model.
+
+### Gufo 0.43.0 → 0.46.0 — DeepSeek V4.1 Flash
+
+Experts streamed from NVMe, single session (as before). Decode rose ~+7 %
+(22–27 → 26–32 tok/s). Cold read is mixed and noisy because the expert cache
+warms during ingestion: −20 % at 8K (1,121 → 892), ~flat at 32K (1,502 → 1,512),
++7 % at 128K (1,468 → 1,574). Net: roughly even, a small decode gain.
+
+### llama.cpp `server-vulkan` — refreshed build
+
+Single-stream decode and cold read (the comparable metrics):
+
+| Model | Metric | old build | new build | Change |
+|---|---|--:|--:|--:|
+| NemoChonk Nano 95B-A7B | decode, 1 stream | 31–35 | 41 | **+25 %** |
+| NemoChonk Nano 95B-A7B | cold read, 8K → 128K | 628 → 395 | 766 → 475 | **+20–22 %** |
+| GLM 5.3 Flash | decode, 1 stream | 25–27 | 19–20 | **−26 %** |
+| GLM 5.3 Flash | cold read, 8K / 32K | 184 / 123 | 188 / 126 | +2 % |
+| Muse Glimmer 1.5 | decode, 1 stream | 14.6 | 14.6 | flat |
+| Muse Glimmer 1.5 | cold read, 8K / 32K | 398 / 367 | 397 / 371 | flat |
+
+The newer llama.cpp build is a clear win for **NemoChonk Nano** (decode +25 %,
+prefill +20 %) but a **regression for GLM 5.3 Flash** (decode −26 %, single
+configuration); Muse Glimmer is unchanged, as expected for a dense model already
+at the memory-bandwidth limit. Raw data for all of the above:
+[`results/`](results/) (`*-newest.jsonl`).
 
 ## Stability (soak test)
 

@@ -12,6 +12,8 @@ field meanings. These are the exact runs the summary tables are built from.
 | `halogen-qwen38-iommu-off.jsonl` | Halogen 0.23.6 | Qwen3.8 Flash-Next | `amd_iommu=off` (tuned) |
 | `halogen-inkling.jsonl` | Halogen 0.20.7-inkling-preview | Inkling 2 Mini | |
 | `gufo-qwen38.jsonl` | Gufo 0.43.0 | Qwen3.8 Flash-Next (UD-Q4_K_XL) | with DFlash2 draft |
+| `gufo-qwen38-v046.jsonl` | Gufo 0.46.0 | Qwen3.8 Flash-Next (UD-Q4_K_XL) | same run on the newer build, stock config (`sessions=1`) |
+| `gufo-qwen38-v046-sessions4.jsonl` | Gufo 0.46.0 | Qwen3.8 Flash-Next (UD-Q4_K_XL) | decode with `--sessions 4` for a fair concurrency comparison |
 | `gufo-deepseek41.jsonl` | Gufo 0.43.0 | DeepSeek V4.1 Flash (UD-IQ2_XXS) | experts streamed from NVMe |
 | `gufo-deepseek41-rerun.jsonl` | Gufo 0.43.0 | DeepSeek V4.1 Flash (UD-IQ2_XXS) | rerun after the model files were rewritten sequentially on disk |
 | `llamacpp-mistral5nano.jsonl` | llama.cpp (Vulkan) | Mistral 5 Nano (MXFP4) | with MTP draft |

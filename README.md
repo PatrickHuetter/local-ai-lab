@@ -186,6 +186,45 @@ decoding (a short draft) roughly doubles single-stream speed, but hurts under
 concurrency — at 4 streams the undrafted run (53 aggregate) beats the drafted
 one (37).
 
+## Engine version comparison: Gufo 0.43.0 → 0.46.0
+
+Re-running the **same model** (Qwen3.8 Flash-Next, UD-Q4_K_XL, with the DFlash2
+draft) and the **same prompts** on a newer Gufo build. 0.46.0 is the newest
+`:latest` container image (git tag `v0.46.0`; its release notes were not yet
+published at the time of writing). The change most advertised by the vendor —
+"+15%" — is in the **v0.45.0** notes and refers to *NemoChonk Nano 95B prefill*,
+not to this model; v0.45.0 does, however, list Qwen3.8 Flash-Next as faster too.
+Measured here on the MS-S1 MAX:
+
+| Metric | Gufo 0.43.0 | Gufo 0.46.0 | Change |
+|---|--:|--:|--:|
+| Decode, 1 stream (tok/s) | 49–72 | 56–84 | ~+15 % |
+| Decode, 2 streams (aggregate tok/s) | 72–77 | 79–82 | ~+7 % |
+| Decode, 4 streams (aggregate tok/s) | 97–99 | 102–103 | ~+5 % |
+| Cold read, 8K (tok/s) | 1,932 | 2,189 | +13 % |
+| Cold read, 32K (tok/s) | 1,875 | 2,134 | +14 % |
+| Cold read, 90K (tok/s) | 1,808 | 1,996 | +10 % |
+| Cold read, 128K (tok/s) | 1,769 | 1,949 | +10 % |
+
+So the new build is a clear win on single-stream generation (~+15 %) and on
+prompt ingestion (~+10–14 %), matching the vendor's prefill trend. Concurrency
+gains are smaller (~+5–7 %).
+
+**One operational catch:** 0.46.0 defaults to a **single session**
+(`sessions=1`, serial execution). With the stock launch command — which passes
+no session count — concurrent requests do **not** run in parallel; each queues
+behind the one before it (observed first-token waits of 13 / 27 / 40 s at 2 and
+4 streams, exactly the time one generation takes). 0.43.0 defaulted to multiple
+sessions. The 2- and 4-stream figures above for 0.46.0 were therefore taken with
+`--sessions 4` added, to match how 0.43.0 ran. If you serve more than one user
+on 0.46.0, pass `--sessions N` explicitly.
+
+Raw data: [`results/gufo-qwen38.jsonl`](results/gufo-qwen38.jsonl) (0.43.0),
+[`results/gufo-qwen38-v046.jsonl`](results/gufo-qwen38-v046.jsonl) (0.46.0, stock
+`sessions=1`) and
+[`results/gufo-qwen38-v046-sessions4.jsonl`](results/gufo-qwen38-v046-sessions4.jsonl)
+(0.46.0, `--sessions 4`).
+
 ## Stability (soak test)
 
 Halogen + Qwen3.8 Flash-Next under continuous two-stream load:

@@ -11,8 +11,8 @@ All numbers below are **measured** on the machine described under
 ranges seen across repeats, not single best runs. Nothing here is estimated or
 extrapolated; where a value was not measured it is left blank.
 
-> Status: measurements collected December 2026. Raw per-run JSON logs will be
-> added under `results/` as they are exported from the box.
+> Status: measurements collected December 2026. The raw per-run JSON logs are
+> under [`results/`](results/).
 
 ## Hardware
 
